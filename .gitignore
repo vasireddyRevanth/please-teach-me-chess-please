@@ -1,0 +1,8 @@
+/target
+/.cargo-home
+**/*.rs.bk
+*.sqlite
+*.sqlite3
+.DS_Store
+.idea/
+.vscode/

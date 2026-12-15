@@ -1,0 +1,11 @@
+[package]
+name = "chess-core"
+version.workspace = true
+edition.workspace = true
+description = "UI-agnostic chess game tree and PGN parsing"
+publish = false
+
+[dependencies]
+pgn-reader = "0.29.2"
+shakmaty = "0.30.3"
+thiserror = "2"
