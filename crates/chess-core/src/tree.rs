@@ -65,8 +65,8 @@ impl GameTree {
 
     /// Create a tree rooted at a FEN position.
     pub fn from_fen(fen: &str) -> Result<Self, Error> {
-        let fen = Fen::from_ascii(fen.as_bytes())
-            .map_err(|err| Error::InvalidFen(err.to_string()))?;
+        let fen =
+            Fen::from_ascii(fen.as_bytes()).map_err(|err| Error::InvalidFen(err.to_string()))?;
         let position = fen
             .into_position(CastlingMode::Standard)
             .map_err(|err| Error::InvalidPosition(err.to_string()))?;
@@ -179,13 +179,7 @@ impl GameTree {
         self.play(parent, mv)
     }
 
-    fn push_child(
-        &mut self,
-        parent: NodeId,
-        mv: Move,
-        san: String,
-        position: Chess,
-    ) -> NodeId {
+    fn push_child(&mut self, parent: NodeId, mv: Move, san: String, position: Chess) -> NodeId {
         let id = NodeId(self.nodes.len());
         let ply = self.nodes[parent.0].ply + 1;
         self.nodes[parent.0].children.push(id);

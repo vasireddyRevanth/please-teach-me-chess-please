@@ -1,0 +1,12 @@
+[package]
+name = "chess-app"
+version.workspace = true
+edition.workspace = true
+description = "GPUI desktop shell for Chess Thing"
+publish = false
+
+[dependencies]
+chess-core = { path = "../chess-core" }
+gpui = "0.3.0"
+gpui_platform = "0.3.0"
+shakmaty = "0.30.3"

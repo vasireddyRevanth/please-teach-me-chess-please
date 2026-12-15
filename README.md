@@ -14,22 +14,42 @@ Implemented:
 - Branch creation for exploring alternative moves, with node reuse for identical moves.
 - FEN starting positions and PGN headers.
 
-Not built yet: the GPUI shell, Stockfish actor, evaluation, and the explanation layer.
+**Part 2 — GPUI shell.**
+
+Implemented:
+
+- Native board with click-to-move, legal-target markers and selection.
+- Keyboard navigation (`Left`, `Right`, `Home`), board flip (`F`).
+- PGN loading from a file argument or the clipboard, with error reporting.
+- Mainline move list, child-continuation buttons and position status.
+
+Not built yet: Stockfish analysis, evaluation display, and the explanation layer.
+
+Promotion currently defaults to a queen; a promotion picker is planned.
+
+## Run
+
+```sh
+source "$HOME/.cargo/env"
+cargo run -p chess-app -- assets/sample.pgn
+```
+
+Omit the path to start from the initial position. Copy a PGN and use **Paste PGN** to load it.
 
 ## Build and test
 
 ```sh
-source "$HOME/.cargo/env"
-cargo test -p chess-core
+cargo test --workspace
 ```
 
 ## Layout
 
 - `crates/chess-core` — pure chess domain logic. No GPUI dependency.
+- `crates/chess-app` — GPUI board, navigation and PGN loading.
+- `assets/sample.pgn` — short game for trying the shell.
 - `docs/roadmap.md` — planned parts and review boundaries.
 
 ## Principles
 
 - Chess reasoning stays outside the UI.
-- No LLM is used as the source of chess truth.
 - Every explanation will be a verifiable claim with evidence, or an explicit refusal.

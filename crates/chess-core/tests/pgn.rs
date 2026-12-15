@@ -75,3 +75,19 @@ fn errors_on_empty_pgn() {
     let err = GameTree::from_pgn("").unwrap_err();
     assert!(matches!(err, Error::NoGame), "got {err:?}");
 }
+
+#[test]
+fn parses_bundled_sample_game() {
+    let tree = GameTree::from_pgn(include_str!("../../../assets/sample.pgn")).unwrap();
+    assert_eq!(tree.header("White"), Some("Paul Morphy"));
+
+    let mut node = tree.root();
+    let mut plies = 0;
+    while let Some(&child) = tree.children(node).first() {
+        node = child;
+        plies += 1;
+    }
+
+    assert_eq!(plies, 33);
+    assert_eq!(tree.san(node), Some("Rd8#"));
+}

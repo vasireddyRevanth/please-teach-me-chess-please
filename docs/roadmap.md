@@ -2,7 +2,7 @@
 
 Each part ends at a reviewable commit.
 
-## Part 1 — core (current)
+## Part 1 — core (done)
 
 - Cargo workspace and Rust toolchain pin.
 - `chess-core` PGN parser and variation-preserving move tree.
@@ -10,13 +10,15 @@ Each part ends at a reviewable commit.
 - Branching API for user-explored moves.
 - Unit tests for parsing, variations, FEN starts, errors and branching.
 
-## Part 2 — GPUI shell
+## Part 2 — GPUI shell (done)
 
-- `chess-app` crate and custom board element.
-- Move tree, navigation, drag/click legal moves, arrows.
-- PGN paste/load and session state.
+- Native GPUI window with an embedded piece set.
+- Click-to-move board with legal-target markers and selection.
+- Keyboard navigation, board flip and PGN loading from file or clipboard.
+- Mainline move list, child-continuation buttons, status and FEN.
+- Variation-aware navigation and branch creation through the core tree.
 
-## Part 3 — engine actor
+## Part 3 — engine actor (next)
 
 - Stockfish child process over UCI.
 - Streaming eval/PV, MultiPV, cancellation and latest-request-wins scheduling.
