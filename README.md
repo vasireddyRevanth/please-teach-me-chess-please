@@ -42,6 +42,16 @@ Omit the path to start from the initial position. Copy a PGN and use **Paste PGN
 cargo test --workspace
 ```
 
+## No window?
+
+GPUI starts headless when neither `DISPLAY` nor `WAYLAND_DISPLAY` is set, so the process can run without showing anything. Check the shell that launches the app:
+
+```sh
+echo "DISPLAY=$DISPLAY WAYLAND_DISPLAY=$WAYLAND_DISPLAY GPUI_HEADLESS=$GPUI_HEADLESS"
+```
+
+Run it from a terminal inside the desktop session, or set the display variables there. The app now exits with an explanatory message when it would otherwise start headless.
+
 ## Layout
 
 - `crates/chess-core` — pure chess domain logic. No GPUI dependency.
