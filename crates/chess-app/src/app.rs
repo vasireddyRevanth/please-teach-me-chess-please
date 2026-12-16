@@ -1,11 +1,11 @@
 use chess_core::{GameTree, NodeId};
 use gpui::{
-    div, prelude::*, px, rgb, rgba, svg, App, ClickEvent, Context, Div, FocusHandle, Focusable,
+    div, img, prelude::*, px, rgb, rgba, App, ClickEvent, Context, Div, FocusHandle, Focusable,
     KeyDownEvent, Render, Stateful, Window,
 };
 use shakmaty::{Color, Position, Role, Square};
 
-use crate::board::{piece_svg, target_square};
+use crate::board::{piece_image, target_square};
 
 const BACKGROUND: u32 = 0x11151b;
 const PANEL: u32 = 0x1d232c;
@@ -300,8 +300,8 @@ impl ChessApp {
             .when(is_target && piece_here.is_some(), |style| {
                 style.border_2().border_color(rgb(0xf6d365))
             })
-            .when_some(piece_here.map(piece_svg), |style, piece| {
-                style.child(svg().data(piece).size(px(64.)))
+            .when_some(piece_here.map(piece_image), |style, piece| {
+                style.child(img(piece).size(px(64.)))
             })
             .on_click(cx.listener(move |this, _, _, cx| this.click_square(square, cx)))
     }
