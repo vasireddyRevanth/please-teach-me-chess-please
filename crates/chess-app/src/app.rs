@@ -1,8 +1,16 @@
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, TryRecvError};
+use std::time::Duration;
+
 use chess_core::{GameTree, NodeId};
+use chess_engine::{AnalysisLine, EngineEvent, EngineHandle, Score, SearchRequest};
 use gpui::{
     div, img, prelude::*, px, rgb, rgba, App, ClickEvent, Context, Div, FocusHandle, Focusable,
     KeyDownEvent, Render, Stateful, Window,
 };
+use shakmaty::san::SanPlus;
+use shakmaty::uci::UciMove;
 use shakmaty::{Color, Position, Role, Square};
 
 use crate::board::{piece_image, target_square};
@@ -20,6 +28,13 @@ const BOARD_LIGHT: u32 = 0xf0d9b5;
 const BOARD_DARK: u32 = 0xb58863;
 const SELECTED: u32 = 0xf2d16b;
 
+#[derive(Default)]
+struct AnalysisState {
+    request_id: u64,
+    depth: u32,
+    lines: BTreeMap<usize, AnalysisLine>,
+}
+
 pub struct ChessApp {
     tree: GameTree,
     current: NodeId,
@@ -27,6 +42,9 @@ pub struct ChessApp {
     flipped: bool,
     focus_handle: FocusHandle,
     message: String,
+    engine: Option<EngineHandle>,
+    engine_error: Option<String>,
+    analysis: AnalysisState,
 }
 
 impl ChessApp {
@@ -50,14 +68,84 @@ impl ChessApp {
             None => GameTree::default(),
         };
         let current = tree.root();
+        let (engine, events, engine_error) = start_engine();
 
-        Self {
+        let mut app = Self {
             tree,
             current,
             selected: None,
             flipped: false,
             focus_handle: cx.focus_handle(),
             message,
+            engine,
+            engine_error,
+            analysis: AnalysisState::default(),
+        };
+
+        if let Some(events) = events {
+            app.spawn_engine_listener(cx, events);
+        }
+        app.request_analysis();
+
+        app
+    }
+
+    fn spawn_engine_listener(&self, cx: &mut Context<Self>, events: Receiver<EngineEvent>) {
+        cx.spawn(async move |this, cx| loop {
+            loop {
+                match events.try_recv() {
+                    Ok(event) => {
+                        let _ = this.update(cx, |app, cx| app.on_engine_event(event, cx));
+                    }
+                    Err(TryRecvError::Empty) => break,
+                    Err(TryRecvError::Disconnected) => return,
+                }
+            }
+
+            cx.background_executor()
+                .timer(Duration::from_millis(50))
+                .await;
+        })
+        .detach();
+    }
+
+    fn on_engine_event(&mut self, event: EngineEvent, cx: &mut Context<Self>) {
+        match event {
+            EngineEvent::Info { request_id, line } => {
+                if request_id != self.analysis.request_id {
+                    return;
+                }
+                self.analysis.depth = self.analysis.depth.max(line.depth);
+                self.analysis.lines.insert(line.multipv, line);
+                cx.notify();
+            }
+            EngineEvent::BestMove { .. } => {}
+            EngineEvent::Error(error) => {
+                self.engine_error = Some(error);
+                cx.notify();
+            }
+            EngineEvent::Exited => {
+                self.engine = None;
+                self.engine_error = Some("Engine exited unexpectedly.".to_string());
+                cx.notify();
+            }
+        }
+    }
+
+    fn request_analysis(&mut self) {
+        self.analysis.lines.clear();
+        self.analysis.depth = 0;
+        self.analysis.request_id += 1;
+
+        if let Some(engine) = &self.engine {
+            let request = SearchRequest {
+                id: self.analysis.request_id,
+                fen: self.tree.fen(self.current),
+                multipv: 3,
+            };
+            if let Err(error) = engine.analyze(request) {
+                self.engine_error = Some(error.to_string());
+            }
         }
     }
 
@@ -115,6 +203,7 @@ impl ChessApp {
     fn go_to(&mut self, node: NodeId, cx: &mut Context<Self>) {
         self.current = node;
         self.selected = None;
+        self.request_analysis();
         cx.notify();
     }
 
@@ -177,6 +266,7 @@ impl ChessApp {
                     Ok(node) => {
                         self.current = node;
                         self.selected = None;
+                        self.request_analysis();
                         cx.notify();
                     }
                     Err(error) => {
@@ -211,6 +301,7 @@ impl ChessApp {
         self.current = self.tree.root();
         self.selected = None;
         self.message = "New game.".to_string();
+        self.request_analysis();
         cx.notify();
     }
 
@@ -234,6 +325,7 @@ impl ChessApp {
                 self.current = self.tree.root();
                 self.selected = None;
                 self.message = "PGN loaded.".to_string();
+                self.request_analysis();
             }
             Err(error) => {
                 self.message = format!("PGN error: {error}");
@@ -554,6 +646,177 @@ impl ChessApp {
             )
     }
 
+    fn white_score(&self, score: Score) -> Score {
+        if self.tree.position(self.current).turn() == Color::White {
+            score
+        } else {
+            match score {
+                Score::Cp(value) => Score::Cp(-value),
+                Score::Mate(value) => Score::Mate(-value),
+            }
+        }
+    }
+
+    fn format_white_score(&self, score: Option<Score>) -> String {
+        match score.map(|score| self.white_score(score)) {
+            Some(Score::Cp(cp)) => {
+                let pawns = cp as f32 / 100.0;
+                if cp > 0 {
+                    format!("+{pawns:.2}")
+                } else {
+                    format!("{pawns:.2}")
+                }
+            }
+            Some(Score::Mate(mate)) => {
+                if mate > 0 {
+                    format!("M{mate}")
+                } else {
+                    format!("-M{}", mate.abs())
+                }
+            }
+            None => "…".to_string(),
+        }
+    }
+
+    fn eval_fraction(&self) -> f32 {
+        let Some(score) = self
+            .analysis
+            .lines
+            .get(&1)
+            .and_then(|line| line.score)
+            .map(|score| self.white_score(score))
+        else {
+            return 0.5;
+        };
+
+        match score {
+            Score::Cp(cp) => 1.0 / (1.0 + 10_f32.powf(-(cp as f32) / 400.0)),
+            Score::Mate(mate) if mate > 0 => 1.0,
+            Score::Mate(_) => 0.0,
+        }
+    }
+
+    fn pv_san(&self, pv: &[String]) -> String {
+        let mut position = self.tree.position(self.current).clone();
+        let mut san_moves = Vec::new();
+
+        for token in pv.iter().take(6) {
+            let Ok(uci) = token.parse::<UciMove>() else {
+                break;
+            };
+            let Ok(mv) = uci.to_move(&position) else {
+                break;
+            };
+            san_moves.push(SanPlus::from_move(position.clone(), mv).to_string());
+            match position.clone().play(mv) {
+                Ok(next) => position = next,
+                Err(_) => break,
+            }
+        }
+
+        san_moves.join(" ")
+    }
+
+    fn render_eval_bar(&self) -> impl IntoElement {
+        let white_fraction = self.eval_fraction();
+        let white_height = 640. * white_fraction;
+        let black_height = 640. - white_height;
+
+        div()
+            .flex_none()
+            .w(px(18.))
+            .h(px(640.))
+            .flex()
+            .flex_col()
+            .rounded_md()
+            .overflow_hidden()
+            .border_1()
+            .border_color(rgb(BORDER))
+            .child(div().w_full().h(px(black_height)).bg(rgb(0x1f2937)))
+            .child(div().w_full().h(px(white_height)).bg(rgb(0xf3f4f6)))
+    }
+
+    fn render_analysis_card(&self) -> impl IntoElement {
+        let header_right = if self.engine.is_some() {
+            let score = self
+                .analysis
+                .lines
+                .get(&1)
+                .map(|line| self.format_white_score(line.score))
+                .unwrap_or_else(|| "…".to_string());
+            format!("depth {}  {score}", self.analysis.depth)
+        } else {
+            String::new()
+        };
+
+        let mut body = div().flex().flex_col().gap_1();
+        if let Some(error) = &self.engine_error {
+            body = body.child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(0xf87171))
+                    .child(error.clone()),
+            );
+        } else if self.engine.is_none() {
+            body = body.child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(MUTED))
+                    .child("No engine configured."),
+            );
+        } else if self.analysis.lines.is_empty() {
+            body = body.child(div().text_xs().text_color(rgb(MUTED)).child("Analyzing..."));
+        } else {
+            for (multipv, line) in self.analysis.lines.iter().take(3) {
+                body = body.child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .gap_2()
+                        .items_center()
+                        .child(
+                            div()
+                                .w(px(18.))
+                                .text_xs()
+                                .text_color(rgb(MUTED))
+                                .child(format!("{multipv}.")),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_xs()
+                                .text_color(rgb(TEXT))
+                                .child(format!(
+                                    "{}  {}",
+                                    self.format_white_score(line.score),
+                                    self.pv_san(&line.pv)
+                                )),
+                        ),
+                );
+            }
+        }
+
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .rounded_md()
+            .bg(rgb(PANEL))
+            .border_1()
+            .border_color(rgb(BORDER))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .child(div().text_sm().child("Analysis"))
+                    .child(div().text_xs().text_color(rgb(MUTED)).child(header_right)),
+            )
+            .child(body)
+    }
+
     fn render_body(
         &self,
         mainline: &[NodeId],
@@ -567,7 +830,15 @@ impl ChessApp {
             .gap_4()
             .p_4()
             .overflow_hidden()
-            .child(self.render_board(cx))
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .flex_row()
+                    .gap_2()
+                    .child(self.render_eval_bar())
+                    .child(self.render_board(cx)),
+            )
             .child(
                 div()
                     .flex()
@@ -575,9 +846,49 @@ impl ChessApp {
                     .flex_col()
                     .gap_3()
                     .child(self.render_moves_card(mainline, branch, cx))
+                    .child(self.render_analysis_card())
                     .child(self.render_next_card(cx))
                     .child(self.render_position_card()),
             )
+    }
+}
+
+fn find_engine() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("CHESS_ENGINE") {
+        let path = PathBuf::from(path);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+
+    let local = PathBuf::from("engines/stockfish");
+    if local.is_file() {
+        return Some(local);
+    }
+
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|directory| directory.join("stockfish"))
+        .find(|candidate| candidate.is_file())
+}
+
+fn start_engine() -> (
+    Option<EngineHandle>,
+    Option<Receiver<EngineEvent>>,
+    Option<String>,
+) {
+    let Some(path) = find_engine() else {
+        return (
+            None,
+            None,
+            Some(
+                "Stockfish not found. Put it at engines/stockfish or set CHESS_ENGINE.".to_string(),
+            ),
+        );
+    };
+
+    match EngineHandle::start(path) {
+        Ok((engine, events)) => (Some(engine), Some(events), None),
+        Err(error) => (None, None, Some(format!("Engine error: {error}"))),
     }
 }
 

@@ -7,6 +7,7 @@ publish = false
 
 [dependencies]
 chess-core = { path = "../chess-core" }
+chess-engine = { path = "../chess-engine" }
 env_logger = "0.11"
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", features = ["wayland", "x11"] }

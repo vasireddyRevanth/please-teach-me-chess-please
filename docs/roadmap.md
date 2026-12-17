@@ -18,22 +18,35 @@ Each part ends at a reviewable commit.
 - Mainline move list, child-continuation buttons, status and FEN.
 - Variation-aware navigation and branch creation through the core tree.
 
-## Part 3 — engine actor (next)
+## Part 3 — engine actor (done)
 
 - Stockfish child process over UCI.
 - Streaming eval/PV, MultiPV, cancellation and latest-request-wins scheduling.
 - Eval bar and engine-line panel.
 
-## Part 4 — evidence layer
+## Part 4 — game review (next)
+
+- Per-move CPL/accuracy and move classifications.
+- Best alternatives, evaluation graph and game summary.
+- Analysis columns in the move list.
+
+## Part 5 — explanation layer
 
 - Board facts, attacks, motifs, weak squares and pawn structure.
 - Threat/parry probes and alternative comparison.
 - Claim objects with confidence, verification and refusal.
 
-## Part 5 — plans and teaching
+## Part 6 — visual analysis and knowledge
+
+- Move/PV arrows, positional heatmap and hover preview boards.
+- Opening explorer, highlight rules and annotations.
+- Notes and PV plan visualization.
+
+## Part 7 — plans and teaching
 
 - Deep top-k PV analysis and short-plan extraction.
 - Curated concept/plan knowledge base.
-- Opening data, tablebases, Maia as an external UCI process, and adaptive explanations.
+- Tablebases and adaptive explanations.
 
+Library management and player statistics are deferred for the teaching-first scope.
 Browser/WASM is deferred. The core remains UI-agnostic so it can be targeted later.

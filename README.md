@@ -23,7 +23,16 @@ Implemented:
 - PGN loading from a file argument or the clipboard, with error reporting.
 - Mainline move list, child-continuation buttons and position status.
 
-Not built yet: Stockfish analysis, evaluation display, and the explanation layer.
+**Part 3 — live engine analysis.**
+
+Implemented:
+
+- Native Stockfish process managed through a UCI actor.
+- Streaming MultiPV analysis, latest-request-wins cancellation and stale-result filtering.
+- Evaluation bar, depth display and engine-line panel.
+- Engine detection via `CHESS_ENGINE`, `engines/stockfish`, or `stockfish` on `PATH`.
+
+Not built yet: game review, the explanation layer, visual analysis, and knowledge features. Library management and player statistics are deferred for the teaching-first scope.
 
 Promotion currently defaults to a queen; a promotion picker is planned.
 
@@ -35,6 +44,20 @@ cargo run -p chess-app -- assets/sample.pgn
 ```
 
 Omit the path to start from the initial position. Copy a PGN and use **Paste PGN** to load it.
+
+## Engine
+
+Stockfish is required for live analysis. Install a Linux x86-64 build with:
+
+```sh
+./scripts/fetch-stockfish.sh
+```
+
+The app checks `CHESS_ENGINE`, then `engines/stockfish`, then `stockfish` on `PATH`. The Stockfish integration test is opt-in:
+
+```sh
+cargo test -p chess-engine -- --ignored
+```
 
 ## Build and test
 
@@ -55,7 +78,8 @@ Run it from a terminal inside the desktop session, or set the display variables 
 ## Layout
 
 - `crates/chess-core` — pure chess domain logic. No GPUI dependency.
-- `crates/chess-app` — GPUI board, navigation and PGN loading.
+- `crates/chess-engine` — UCI process actor and analysis-line parsing.
+- `crates/chess-app` — GPUI board, navigation, PGN loading and analysis display.
 - `assets/sample.pgn` — short game for trying the shell.
 - `docs/roadmap.md` — planned parts and review boundaries.
 
