@@ -1,0 +1,9 @@
+[package]
+name = "chess-engine"
+version.workspace = true
+edition.workspace = true
+description = "UCI engine process management"
+publish = false
+
+[dependencies]
+thiserror = "2"

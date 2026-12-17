@@ -1,5 +1,6 @@
 /target
 /.cargo-home
+/engines/
 **/*.rs.bk
 *.sqlite
 *.sqlite3
